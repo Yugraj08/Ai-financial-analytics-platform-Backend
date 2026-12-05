@@ -42,12 +42,7 @@ public class AuthController {
         // Encode password
         user.setPassword(passwordEncoder.encode(request.getPassword()));
 
-        // Default role
-        if (request.getRole() != null) {
-            user.setRole(Role.valueOf(request.getRole()));
-        } else {
-            user.setRole(Role.VIEWER); // default
-        }
+        user.setRole(Role.VIEWER);
 
         userRepository.save(user);
 
