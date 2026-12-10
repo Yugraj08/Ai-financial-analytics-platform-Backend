@@ -32,17 +32,12 @@ public class RecordServiceImpl implements RecordService {
     private final UserRepository userRepository;
 
 
-    //CREATE RECORD
     @PreAuthorize("isAuthenticated()")
     @Override
     public RecordResponseDTO createRecord(Long userId, RecordRequestDTO request) {
-
-        // 1. Fetch user FIRST
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
 
-
-        // 2. Create record
         Record record = Record.builder()
                 .amount(request.getAmount())
                 .type(request.getType())
@@ -57,7 +52,6 @@ public class RecordServiceImpl implements RecordService {
         return mapToDTO(record);
     }
 
-    //GET ALL (basic - no filter)
     @Override
     public List<RecordResponseDTO> getAllRecords() {
         return recordRepository.findAll()
@@ -66,7 +60,6 @@ public class RecordServiceImpl implements RecordService {
                 .toList();
     }
 
-    //DELETE
     @PreAuthorize("isAuthenticated()")
     @Override
     public void deleteRecord(Long recordId) {
@@ -86,13 +79,11 @@ public class RecordServiceImpl implements RecordService {
                 .next()
                 .getAuthority();
 
-        // ADMIN can delete anything
         if (role.equals("ROLE_ADMIN")) {
             recordRepository.delete(record);
             return;
         }
 
-        // Others → only own records
         if (!record.getUser().getId().equals(currentUserId)) {
             throw new RuntimeException("Access denied: You can delete only your own records");
         }
@@ -100,7 +91,6 @@ public class RecordServiceImpl implements RecordService {
         recordRepository.delete(record);
     }
 
-    // UPDATE
     @PreAuthorize("isAuthenticated()")
     @Override
     public RecordResponseDTO updateRecord(Long recordId, RecordRequestDTO request) {
@@ -148,7 +138,6 @@ public class RecordServiceImpl implements RecordService {
 
         Pageable pageable = PageRequest.of(page, size);
 
-        // ✅ Get current user
         Long currentUserId = (Long) SecurityContextHolder
                 .getContext()
                 .getAuthentication()
@@ -161,17 +150,14 @@ public class RecordServiceImpl implements RecordService {
                 .next()
                 .getAuthority();
 
-        // safer initialization
         Specification<Record> spec = (root, query, cb) -> null;
 
-        // 🔥 IMPORTANT: Apply ownership filter (for non-admin)
         if (!role.equals("ROLE_ADMIN")) {
             spec = spec.and((root, query, cb) ->
                     cb.equal(root.get("user").get("id"), currentUserId)
             );
         }
 
-        //Type filter
         if (type != null) {
             try {
                 spec = spec.and(
@@ -184,14 +170,12 @@ public class RecordServiceImpl implements RecordService {
             }
         }
 
-        //Category filter
         if (category != null) {
             spec = spec.and(
                     RecordSpecification.hasCategory(category)
             );
         }
 
-        //Date filter
         if (startDate != null && endDate != null) {
             spec = spec.and(
                     RecordSpecification.dateBetween(
@@ -216,7 +200,6 @@ public class RecordServiceImpl implements RecordService {
         Double income = recordRepository.getTotalIncome(userId);
         Double expense = recordRepository.getTotalExpense(userId);
 
-        // handle nulls
         income = (income == null) ? 0.0 : income;
         expense = (expense == null) ? 0.0 : expense;
 
@@ -235,7 +218,7 @@ public class RecordServiceImpl implements RecordService {
                 ))
                 .toList();
     }
-    //MAPPER
+
     private RecordResponseDTO mapToDTO(Record record) {
         RecordResponseDTO dto = new RecordResponseDTO();
         dto.setId(record.getId());
