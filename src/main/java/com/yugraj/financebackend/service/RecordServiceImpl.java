@@ -6,7 +6,6 @@ import com.yugraj.financebackend.dto.RecordRequestDTO;
 import com.yugraj.financebackend.dto.RecordResponseDTO;
 import com.yugraj.financebackend.model.Record;
 import com.yugraj.financebackend.model.RecordType;
-import com.yugraj.financebackend.model.Role;
 import com.yugraj.financebackend.model.User;
 import com.yugraj.financebackend.model.spec.RecordSpecification;
 import com.yugraj.financebackend.repository.RecordRepository;
@@ -214,7 +213,7 @@ public class RecordServiceImpl implements RecordService {
                 .stream()
                 .map(obj -> new CategorySummaryDTO(
                         (String) obj[0],
-                        (Double) obj[1]
+                        obj[1] != null ? ((Number) obj[1]).doubleValue() : 0.0
                 ))
                 .toList();
     }
