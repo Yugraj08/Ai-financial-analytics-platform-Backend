@@ -11,13 +11,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
-/**
- * Orchestrates the AI chat flow:
- * 1. Gets the current user's ID from the security context
- * 2. Builds financial context from the database
- * 3. Constructs the system prompt with context
- * 4. Sends to NVIDIA NIM and returns the response
- */
+/** Orchestrates AI chat requests with user financial context via NVIDIA NIM. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -51,21 +45,15 @@ public class AiService {
             - When comparing periods, clearly state which periods you're comparing.
             """;
 
-    /**
-     * Processes a user's chat message and returns the AI response.
-     * Wraps the entire flow in try-catch so errors are returned as
-     * chat responses (not HTTP exceptions) for better UX.
-     */
+    /** Returns errors inside AiChatResponse rather than throwing HTTP exceptions. */
     public AiChatResponse chat(String userMessage) {
         String timestamp = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
         try {
-            // 1. Get current user ID from JWT security context
             Long userId = getCurrentUserId();
             log.info("Processing AI chat for userId={}", userId);
 
-            // 2. Build financial context from database
             FinancialContext context;
             try {
                 context = contextBuilder.buildContext(userId);
@@ -82,18 +70,13 @@ public class AiService {
                         timestamp);
             }
 
-            // 3. Combine system prompt with financial data
             String fullSystemPrompt = SYSTEM_PROMPT + "\n\n" + context.toPromptText();
             log.info("System prompt length: {} chars", fullSystemPrompt.length());
 
-            // 4. Call NVIDIA NIM API
             String aiResponse = nvidiaAiClient.chat(fullSystemPrompt, userMessage);
-
-            // 5. Return formatted response
             return new AiChatResponse(aiResponse, timestamp);
 
         } catch (Exception e) {
-            // Catch-all: return the actual error details so user can report it
             log.error("AI chat failed: {} - {}", e.getClass().getSimpleName(), e.getMessage(), e);
             return new AiChatResponse(
                     "AI chat error: [" + e.getClass().getSimpleName() + "] " + e.getMessage(),
@@ -101,9 +84,6 @@ public class AiService {
         }
     }
 
-    /**
-     * Extracts the current user's ID from the Spring Security context.
-     */
     private Long getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return (Long) auth.getPrincipal();
