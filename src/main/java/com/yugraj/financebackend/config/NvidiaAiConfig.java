@@ -16,55 +16,89 @@ import org.springframework.web.client.RestTemplate;
 @Slf4j
 public class NvidiaAiConfig {
 
+    public static final String DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1";
+    public static final String DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+
     @Value("${nvidia.api.key:}")
     private String apiKey;
 
-    @Value("${nvidia.api.base-url:https://integrate.api.nvidia.com/v1}")
+    @Value("${nvidia.api.base-url:" + DEFAULT_BASE_URL + "}")
     private String baseUrl;
 
-    @Value("${nvidia.api.model:meta/llama-3.1-8b-instruct}")
+    @Value("${nvidia.api.model:" + DEFAULT_MODEL + "}")
     private String model;
 
     /**
      * Validate and sanitize config values on startup.
-     * Fixes common mistakes like env var name leaking into the value.
+     * Fixes common mistakes like env var name leaking into the value or accidental quotes.
      */
     @PostConstruct
     public void init() {
-        // Sanitize baseUrl — fix "NVIDIA_BASE_URL=https://..." → "https://..."
-        if (baseUrl != null && !baseUrl.startsWith("http")) {
-            // The env var value likely contains the variable name (e.g., "NVIDIA_BASE_URL=https://...")
-            int httpsIndex = baseUrl.indexOf("https://");
-            int httpIndex = baseUrl.indexOf("http://");
-            int startIndex = Math.max(httpsIndex, httpIndex);
-
-            if (startIndex > 0) {
-                String original = baseUrl;
-                baseUrl = baseUrl.substring(startIndex);
-                log.warn("Sanitized NVIDIA base URL: '{}' → '{}'", original, baseUrl);
-            } else {
-                log.warn("NVIDIA base URL doesn't start with http(s)://: '{}'. Using default.", baseUrl);
-                baseUrl = "https://integrate.api.nvidia.com/v1";
-            }
-        }
-
-        // Remove trailing slash
-        if (baseUrl != null && baseUrl.endsWith("/")) {
-            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-        }
-
-        // Sanitize apiKey — same fix for "NVIDIA_API_KEY=nvapi-..."
-        if (apiKey != null && apiKey.contains("=")) {
-            int eqIndex = apiKey.indexOf("=");
-            String afterEq = apiKey.substring(eqIndex + 1).trim();
-            if (!afterEq.isEmpty()) {
-                log.warn("Sanitized NVIDIA API key (removed prefix before '=')");
-                apiKey = afterEq;
-            }
-        }
+        baseUrl = sanitizeUrl(baseUrl);
+        apiKey = sanitizeValue(apiKey);
+        model = sanitizeModel(model);
 
         log.info("NVIDIA AI Config: baseUrl='{}', model='{}', apiKeySet={}",
                 baseUrl, model, (apiKey != null && !apiKey.isBlank()));
+    }
+
+    private String sanitizeValue(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String value = stripQuotes(raw.trim());
+        int eqIndex = value.indexOf('=');
+        if (eqIndex > 0) {
+            String prefix = value.substring(0, eqIndex).trim();
+            if (prefix.matches("[A-Z0-9_]+")) {
+                String afterEq = stripQuotes(value.substring(eqIndex + 1).trim());
+                if (!afterEq.isEmpty()) {
+                    log.warn("Sanitized NVIDIA config value (removed '{}' prefix)", prefix);
+                    value = afterEq;
+                }
+            }
+        }
+        return value;
+    }
+
+    private String sanitizeUrl(String raw) {
+        String value = sanitizeValue(raw);
+        if (!value.startsWith("http")) {
+            int httpsIndex = value.indexOf("https://");
+            int httpIndex = value.indexOf("http://");
+            int startIndex = Math.max(httpsIndex, httpIndex);
+
+            if (startIndex >= 0) {
+                String original = value;
+                value = value.substring(startIndex);
+                log.warn("Sanitized NVIDIA base URL: '{}' → '{}'", original, value);
+            } else {
+                log.warn("NVIDIA base URL doesn't start with http(s)://: '{}'. Using default.", value);
+                value = DEFAULT_BASE_URL;
+            }
+        }
+        if (value.endsWith("/")) {
+            value = value.substring(0, value.length() - 1);
+        }
+        return value;
+    }
+
+    private String sanitizeModel(String raw) {
+        String value = sanitizeValue(raw);
+        if (value.isBlank()) {
+            log.warn("NVIDIA model is blank. Using default '{}'.", DEFAULT_MODEL);
+            return DEFAULT_MODEL;
+        }
+        return value;
+    }
+
+    private String stripQuotes(String value) {
+        if (value.length() >= 2 &&
+                ((value.startsWith("\"") && value.endsWith("\"")) ||
+                 (value.startsWith("'") && value.endsWith("'")))) {
+            return value.substring(1, value.length() - 1).trim();
+        }
+        return value;
     }
 
     /**
