@@ -45,7 +45,9 @@ public class AiService {
             - When comparing periods, clearly state which periods you're comparing.
             """;
 
-    /** Returns errors inside AiChatResponse rather than throwing HTTP exceptions. */
+    /**
+     * Returns errors inside AiChatResponse rather than throwing HTTP exceptions.
+     */
     public AiChatResponse chat(String userMessage) {
         String timestamp = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
